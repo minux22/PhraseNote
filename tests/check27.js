@@ -8,7 +8,7 @@ const compIds=Core.COMPS.map(c=>c[0]), drumIds=Core.DPATS.map(d=>d[0]), bassIds=
 let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
 const all=new Set();
 Core.GENRES.forEach(G=>{
-  ['M','m'].forEach(mode=>(G[mode]||[]).forEach(pat=>pat.split('|').forEach(bar=>bar.trim().split(/\s+/).forEach(t=>Core.gTok(t,mode)))));
+  ['M','m'].forEach(mode=>(G[mode]||[]).forEach(pat=>pat.replace(/^\[[ivpcb]+\]/,'').split('|').forEach(bar=>bar.trim().split(/\s+/).forEach(t=>Core.gTok(t,mode)))));
   G.comp.forEach(id=>assert(compIds.indexOf(id)>=0,G.id+' comp '+id));
   G.drums.forEach(id=>assert(drumIds.indexOf(id)>=0,G.id+' drum '+id));
   G.bass.forEach(b=>{assert(bassIds.indexOf(b[0])>=0,G.id+' bass '+b[0]);assert(Core.BASS_BY_KIND[b[1]].indexOf(b[0])>=0,G.id+' bass kind '+b);});
@@ -28,4 +28,13 @@ Core.GENRES.forEach(G=>{
  assert(Core.gCode(Core.gTok('I7','M'),'major')>=1000,'I7 is chromatic in major');
  const vb=Core.chordInfo(Core.gCode(Core.gTok('V/7','M'),'major'),0,'major');assert.strictEqual(((vb.bassTone%12)+12)%12,11);
  assert.strictEqual(Core.chordInfo(Core.gCode(Core.gTok('#ivo7','M'),'major'),0,'major').label.indexOf('°7')>=0,true);}
+// the standard library: many templates per genre, no duplicates, role tags are valid and every role still gets chords
+Core.GENRES.forEach(G=>{
+  ['M','m'].forEach(mode=>{const L=G[mode]||[];assert(L.length>=12,G.id+' '+mode+' has only '+L.length+' standards');
+    const bare=L.map(q=>q.replace(/^\[[ivpcb]+\]/,''));assert.strictEqual(new Set(bare).size,bare.length,G.id+' '+mode+' duplicate standard');
+    L.forEach(q=>assert.strictEqual(q.replace(/^\[[ivpcb]+\]/,'').split('|').length,4,G.id+' '+q));});
+  ['Intro','Verse','Pre','Chorus','Bridge','Outro',''].forEach(role=>['major','minor'].forEach(sc=>{
+    const p=Core.normalize(Core.defaults());p.scale=sc;p.key=sc==='major'?0:9;p.bars=8;
+    const r=Core.genreChords(p,rnd,G.id,null,role);assert.strictEqual(r.chords.length,32);}));
+});
 console.log('genres ok',Core.GENRES.length,'genres,',all.size,'different progressions');
