@@ -1222,7 +1222,7 @@ input[type=range]::-moz-range-thumb{width:12px; height:22px; border-radius:3px; 
       </div>
       <p class="note">Applies to every track. The melody follows it by the Auto-Velocity amount set in the Melody tab (0% = flat, 100% = full). The drums always follow it. Humanize only shuffles playback; exported MIDI keeps the values above.</p>
     </div>
-    <p class="note" style="text-align:center;font-size:10px;opacity:.6;margin:10px 0 2px">PhraseNote v0.34.0</p>
+    <p class="note" style="text-align:center;font-size:10px;opacity:.6;margin:10px 0 2px">PhraseNote v0.34.1</p>
   </div>
 </section>
 
@@ -2272,6 +2272,9 @@ const Core=(function(){
         if(i<0){L.push(sx);return;}
         const em=TAGRE.exec(L[i]);if(em&&tm){const u=em[1]+tm[1].split('').filter(function(c){return em[1].indexOf(c)<0;}).join('');L[i]='['+u+']'+pat;}});});
     if(g.id==='hits')delete g.pool;});
+  /* a usual tempo range for each genre, used by Everything in Random */
+  const GBPM={pop:[90,124],hits:[84,130],kpop:[98,130],kballad:[62,82],citypop:[100,122],rock:[104,150],punk:[150,190],metal:[112,190],blues:[64,112],rnb:[64,92],neosoul:[66,96],gospel:[70,120],funk:[96,122],hiphop:[78,98],lofi:[64,88],trap:[130,160],house:[120,130],trance:[128,140],futurebass:[130,160],latin:[88,104],afro:[96,118],jazz:[100,180],bossa:[110,140],reggae:[68,92],folk:[82,124],cinematic:[62,110],classical:[64,120]};
+  GENRES.forEach(function(g){if(GBPM[g.id])g.bpm=GBPM[g.id];});
   const ROLE_TAG={Intro:'i',Outro:'i',Verse:'v',Pre:'p',Chorus:'c',Bridge:'b'};
   /* with a role: the patterns tagged for it (mostly) plus the untagged ones */
   function rolePats(list,role,rnd){
@@ -4599,6 +4602,9 @@ function doRandom(mode){
     else{const ty=Core.dtypeOf(U.dpat);dps=Core.DPATS.filter(function(d){return ['custom','blast','metal'].indexOf(d[0])<0&&d[0]!==U.dpat&&(mode!=='rhythm'||U.dpat==='custom'||d[3]===ty);});}
     const dpk=pick(dps);
     if(dpk){if(mode!=='rhythm'||G)P.dkit=null;setDrums(U.drum,dpk[0]);const ds=$('#dPat');if(ds)ds.value=dpk[0];said.push(dpk[1]+(U.drum?'':' (drums off)'));}}
+  /* Everything also sets a tempo in the genre's usual range (a slot with its own tempo gets it there) */
+  if(mode==='all'&&G&&G.bpm){const b=G.bpm[0]+Math.floor(Math.random()*(G.bpm[1]-G.bpm[0]+1));
+    if(P.tempo)P.tempo=b;else P.bpm=b;said.push(b+' BPM');}
   if(G)said.unshift(G.name);
   pushUndo(s);renderAll();
   toast('Random: '+said.join(' · '));

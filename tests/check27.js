@@ -37,4 +37,5 @@ Core.GENRES.forEach(G=>{
     const p=Core.normalize(Core.defaults());p.scale=sc;p.key=sc==='major'?0:9;p.bars=8;
     const r=Core.genreChords(p,rnd,G.id,null,role);assert.strictEqual(r.chords.length,32);}));
 });
+Core.GENRES.forEach(G=>{assert(G.bpm&&G.bpm[0]>=40&&G.bpm[1]<=200&&G.bpm[0]<G.bpm[1],G.id+' bpm range');});
 console.log('genres ok',Core.GENRES.length,'genres,',all.size,'different progressions');
