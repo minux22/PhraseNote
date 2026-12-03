@@ -452,6 +452,8 @@ body.kbd-open{padding-bottom:calc(92px + var(--kbdh,150px) + env(safe-area-inset
 .bk::after{background:linear-gradient(#155446,#1d8f74); box-shadow:inset 0 -3px 0 var(--mint)}
 .wk.down::after,.bk.down::after{opacity:1}
 .wk.fade::after,.bk.fade::after{animation:kfade2 .7s ease-out}
+@keyframes pglow{0%,20%{background:var(--blue);border-color:var(--blue);color:var(--on-blue);box-shadow:0 0 0 4px color-mix(in srgb,var(--blue) 35%,transparent)}100%{}}
+.pill.glow{animation:pglow 1.3s ease-in}
 @keyframes kfade2{0%{opacity:1}100%{opacity:0}}
 @keyframes kfade{0%{background:var(--mint); color:var(--mint-ink)}}
 .wk .kn,.wk .kl,.bk .kn,.bk .kl{position:relative; z-index:1}
@@ -854,6 +856,7 @@ input[type=range]::-moz-range-thumb{width:12px; height:22px; border-radius:3px; 
 .nxc.on{border-color:var(--mint); box-shadow:inset 0 0 0 1px var(--mint)}
 .nxh{display:flex; align-items:center; gap:8px; font-size:12.5px}
 .nxh .sp{flex:1}
+.nxch.now{box-shadow:inset 0 -6px 0 var(--amber)}
 .nxh .pill{height:28px; padding:0 10px; font-size:12px}
 .nxcs{display:flex; flex-wrap:wrap; gap:4px}
 .nxch{flex:0 0 calc((100% - 12px)/4); border-radius:8px; background:var(--chord); color:var(--chord-ink); text-align:center; padding:4px 0; display:flex; flex-direction:column; line-height:1.15}
@@ -1213,7 +1216,7 @@ input[type=range]::-moz-range-thumb{width:12px; height:22px; border-radius:3px; 
       </div>
       <p class="note">Applies to every track. The melody follows it by the Auto-Velocity amount set in the Melody tab (0% = flat, 100% = full). The drums always follow it. Humanize only shuffles playback; exported MIDI keeps the values above.</p>
     </div>
-    <p class="note" style="text-align:center;font-size:10px;opacity:.6;margin:10px 0 2px">PhraseNote v0.34.2</p>
+    <p class="note" style="text-align:center;font-size:10px;opacity:.6;margin:10px 0 2px">PhraseNote v0.34.3</p>
   </div>
 </section>
 
@@ -4875,7 +4878,7 @@ $('#contModes').addEventListener('click',function(e){const b=e.target.closest('b
   contMake();contRender();contRedraw();});
 $('#contMore').addEventListener('click',function(){if(!CONT)return;CONT.v++;contMake();contRender();contRedraw();});
 $('#contX').addEventListener('click',function(){contClose();});
-$('#contPlay').addEventListener('click',function(){if(!CONT)return;const s0=(CONT.a-CONT.len)/240, n=2*CONT.len/240;
+$('#contPlay').addEventListener('click',function(){if(!CONT)return;pvGlow(this);const s0=(CONT.a-CONT.len)/240, n=2*CONT.len/240;
   pvPlay(n,function(s){return Core.songAt(P,s0+s);},CONT.notes.map(function(x){return {s:x.s-(CONT.a-CONT.len),l:x.l,p:x.p};}),s0);});
 $('#contOk').addEventListener('click',function(){if(!CONT)return;const c=CONT;
   edit(function(){P.mel=Core.melPaste(P.mel,c.notes,0);});
@@ -7079,8 +7082,10 @@ function nxView(c){
 }
 /* play something short without the transport: steps of 8th notes; at(s) gives {view,local} or null; mel: extra notes {s,l,p} in ticks from the start */
 let pvT=0;
-function pvStop(){if(pvT){clearInterval(pvT);pvT=0;}}
-function pvPlay(n,at,mel,from){
+function pvGlow(b){if(!b)return;b.classList.remove('glow');void b.offsetWidth;b.classList.add('glow');}
+let pvUi=[], pvOn=null;
+function pvStop(){if(pvT){clearInterval(pvT);pvT=0;}pvUi.forEach(clearTimeout);pvUi=[];if(pvOn){const f=pvOn;pvOn=null;f(-1);}}
+function pvPlay(n,at,mel,from,onStep){
   if(playing)stopPlay();
   pvStop();
   const ctx=Aud.ensure();if(!ctx){toast('Sound is unavailable on this device.');return;}
@@ -7088,6 +7093,8 @@ function pvPlay(n,at,mel,from){
   /* each step at its own tempo (a section's, or the song's map) */
   const ts=[ctx.currentTime+0.12], sp=[];
   for(let s=0;s<=n;s++){const a=at(s), b=a&&a.view.bpm?a.view.bpm:P.bpm;sp.push(60/b);ts.push(ts[s]+30/b);}
+  pvOn=onStep||null;
+  const ui=function(k,t){if(!onStep)return;pvUi.push(setTimeout(function(){if(pvOn===onStep)onStep(k);},Math.max(0,(t-ctx.currentTime)*1000)));};
   const ml=(mel||[]).map(function(x){const k=Math.min(n-1,Math.floor(x.s/240));return {k:k,x:x};}).filter(function(o){return o.k>=0;});
   /* scheduled a little ahead as it plays, like Play: all at once would pass the voice limit and cut the start */
   let s=0;
@@ -7095,6 +7102,7 @@ function pvPlay(n,at,mel,from){
     const lim=ctx.currentTime+0.35;
     while(s<n&&ts[s]<lim){
       const a=at(s), t=ts[s], spb=sp[s];
+      ui(s,t);
       if(a){
         const dp=Core.secDrums(a.view,null);
         Core.eventsAt(a.view,a.local,dp).forEach(function(e){Aud.note(e.k,e.midi,e.vel,t+(e.off||0)*spb,e.dur*spb,e.vel);});
@@ -7104,7 +7112,7 @@ function pvPlay(n,at,mel,from){
       ml.forEach(function(o){if(o.k===s){const x=o.x;Aud.note('m',x.p,96,ts[s]+(x.s-s*240)/480*sp[s],x.l/480*sp[s]*0.98,96);}});
       s++;
     }
-    if(s>=n)pvStop();
+    if(s>=n){clearInterval(pvT);pvT=0;ui(-1,ts[n]);}
   };
   tick();pvT=setInterval(tick,40);
 }
@@ -7124,12 +7132,13 @@ function openNext(role){
   const k=(P.key+c0.kofs+12)%12;
   cands.forEach(function(c,i){
     const box=document.createElement('div');box.className='nxc'+(NX.pick===i?' on':'');box.setAttribute('role','button');box.tabIndex=0;
-    let ch='', last=null, nn=0;
-    for(let j=0;j<c.chords.length&&nn<8;j++){const x=c.chords[j];if(x===last)continue;last=x;nn++;
+    let ch='', last=null, nn=0;const jm=[];
+    for(let j=0;j<c.chords.length;j++){const x=c.chords[j];if(x!==last){last=x;nn++;}jm.push(nn<=8?nn-1:-1);if(x===c.chords[j-1]&&j>0||nn>8)continue;
       const inf=Core.chordInfo(x,k,P.scale);ch+='<span class="nxch'+(Core.isX(x)?' x':'')+'"><b>'+labelHtml(inf)+'</b><small>'+inf.name+'</small></span>';}
     box.innerHTML='<div class="nxh"><b>Idea '+(i+1)+'</b><span class="sp"></span><button type="button" class="pill nxl">▶ Listen</button></div><div class="nxcs">'+ch+'</div><div class="nxt">'+c.tags.map(function(t){return '<span>'+t+'</span>';}).join('')+'</div>';
     box.addEventListener('click',function(e){
-      if(e.target.closest('.nxl')){const v=nxView(c), n=c.bars*Core.meter(P).bar/240;pvPlay(n,function(s){return {view:v,local:s};});}
+      if(e.target.closest('.nxl')){pvGlow(e.target.closest('.nxl'));const v=nxView(c), n=c.bars*Core.meter(P).bar/240, chips=box.querySelectorAll('.nxch');let on=null;
+        pvPlay(n,function(s){return {view:v,local:s};},null,null,function(s){const k=s<0?-1:jm[Math.min(jm.length-1,Math.floor(s*jm.length/n))], el=k>=0?chips[k]:null;if(el===on)return;if(on)on.classList.remove('now');on=el;if(el)el.classList.add('now');});}
       if(NX.pick!==i){NX.pick=i;Array.prototype.forEach.call(body.querySelectorAll('.nxc'),function(el,j){el.classList.toggle('on',j===i);});}
     });
     body.appendChild(box);
