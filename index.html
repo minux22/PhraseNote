@@ -1222,7 +1222,7 @@ input[type=range]::-moz-range-thumb{width:12px; height:22px; border-radius:3px; 
       </div>
       <p class="note">Applies to every track. The melody follows it by the Auto-Velocity amount set in the Melody tab (0% = flat, 100% = full). The drums always follow it. Humanize only shuffles playback; exported MIDI keeps the values above.</p>
     </div>
-    <p class="note" style="text-align:center;font-size:10px;opacity:.6;margin:10px 0 2px">PhraseNote v0.34.1</p>
+    <p class="note" style="text-align:center;font-size:10px;opacity:.6;margin:10px 0 2px">PhraseNote v0.34.2</p>
   </div>
 </section>
 
@@ -3869,6 +3869,7 @@ function headStep(){
   return h;
 }
 function startPlay(){
+  pvStop();
   const ctx=Aud.ensure(); if(!ctx){toast('Sound is unavailable on this device.');return;}
   if(cal.on)calStop();
   if(window.__dStop)window.__dStop();
@@ -7019,7 +7020,7 @@ function setSlotSec(id){
 }
 function setRole(role){edit(function(){Core.storeCur(P);Core.secOf(P,Core.curId(P)).role=role;});openSlotMenu();}
 /* ---- dialogs ---- */
-function closeForm(){$('#formDlg').hidden=true;}
+function closeForm(){$('#formDlg').hidden=true;if(pvT){pvStop();Aud.stopAll();}}
 $('#formClose').addEventListener('click',closeForm);
 /* the tap that opened the dialog can arrive as a click on its backdrop right after; ignore that one */
 let formOpenAt=0;
@@ -7086,22 +7087,35 @@ function nxView(c){
   return v;
 }
 /* play something short without the transport: steps of 8th notes; at(s) gives {view,local} or null; mel: extra notes {s,l,p} in ticks from the start */
+let pvT=0;
+function pvStop(){if(pvT){clearInterval(pvT);pvT=0;}}
 function pvPlay(n,at,mel,from){
   if(playing)stopPlay();
+  pvStop();
   const ctx=Aud.ensure();if(!ctx){toast('Sound is unavailable on this device.');return;}
   Aud.stopAll();
   /* each step at its own tempo (a section's, or the song's map) */
-  const ts=[ctx.currentTime+0.08], sp=[];
+  const ts=[ctx.currentTime+0.12], sp=[];
   for(let s=0;s<=n;s++){const a=at(s), b=a&&a.view.bpm?a.view.bpm:P.bpm;sp.push(60/b);ts.push(ts[s]+30/b);}
-  const t0=ts[0];
-  for(let s=0;s<n;s++){
-    const a=at(s), t=ts[s], spb=sp[s];if(!a)continue;
-    const dp=Core.secDrums(a.view,null);
-    Core.eventsAt(a.view,a.local,dp).forEach(function(e){Aud.note(e.k,e.midi,e.vel,t+(e.off||0)*spb,e.dur*spb,e.vel);});
-    if(dp)Core.drumsAt(a.view,a.local,dp).forEach(function(d){Aud.drum(d.n,d.vel,t+d.off*spb,d.vel,d.nf);});
-    if(from!=null)Core.melAt(P,from+s).forEach(function(e){Aud.note('m',e.midi,e.vel,t+e.off*spb,e.dur*spb,e.vel);});
-  }
-  (mel||[]).forEach(function(x){const k=Math.min(n-1,Math.floor(x.s/240));if(k<0)return;Aud.note('m',x.p,96,ts[k]+(x.s-k*240)/480*sp[k],x.l/480*sp[k]*0.98,96);});
+  const ml=(mel||[]).map(function(x){const k=Math.min(n-1,Math.floor(x.s/240));return {k:k,x:x};}).filter(function(o){return o.k>=0;});
+  /* scheduled a little ahead as it plays, like Play: all at once would pass the voice limit and cut the start */
+  let s=0;
+  const tick=function(){
+    const lim=ctx.currentTime+0.35;
+    while(s<n&&ts[s]<lim){
+      const a=at(s), t=ts[s], spb=sp[s];
+      if(a){
+        const dp=Core.secDrums(a.view,null);
+        Core.eventsAt(a.view,a.local,dp).forEach(function(e){Aud.note(e.k,e.midi,e.vel,t+(e.off||0)*spb,e.dur*spb,e.vel);});
+        if(dp)Core.drumsAt(a.view,a.local,dp).forEach(function(d){Aud.drum(d.n,d.vel,t+d.off*spb,d.vel,d.nf);});
+        if(from!=null)Core.melAt(P,from+s).forEach(function(e){Aud.note('m',e.midi,e.vel,t+e.off*spb,e.dur*spb,e.vel);});
+      }
+      ml.forEach(function(o){if(o.k===s){const x=o.x;Aud.note('m',x.p,96,ts[s]+(x.s-s*240)/480*sp[s],x.l/480*sp[s]*0.98,96);}});
+      s++;
+    }
+    if(s>=n)pvStop();
+  };
+  tick();pvT=setInterval(tick,40);
 }
 function openNext(role){
   const cur=Core.secOf(P,Core.curId(P));
@@ -7141,7 +7155,7 @@ function openNext(role){
 function addNext(c){
   const id=freeId();if(!id){toast('Up to 8 sections (A to H). Use one again instead.');return;}
   if(!fitOr(c.bars))return;
-  if(playing)stopPlay();Aud.stopAll();
+  if(playing)stopPlay();pvStop();Aud.stopAll();
   edit(function(){
     Core.storeCur(P);
     const v=nxView(c), x=Core.copySec(v,{});x.id=id;x.role=c.role;
